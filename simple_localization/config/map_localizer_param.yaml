@@ -1,0 +1,48 @@
+map_localizer:
+  ros__parameters:
+    map_localizer:
+      map_frame_id: "map"
+      odom_frame_id: "odom"
+      base_frame_id: "base_link"
+
+      scan_topic: "/scan_matcher/out_points"       # lio_odometry / scan_matcher が出力する歪み補正済み点群
+      global_map_topic: "/map_builder/global_map"  # mpc_navigation / WebViewer へ配信する静的 3D 地図
+      grid_map_topic: "/map"
+      aligned_pose_topic: "/simple_localization/aligned_pose"
+      initialpose_topic: "/initialpose"
+
+      map_path: ""                       # 起動時に自動読込する .pcd またはマップディレクトリ（空なら WebViewer から選択）
+      accept_direct_initialpose: false   # true で /initialpose を PF を通さず直接適用
+      auto_init_at_origin: false         # true で起動時に (init_x, init_y, init_z, init_yaw) で自動初期化
+      init_x: 0.0
+      init_y: 0.0
+      init_z: 0.0
+      init_yaw: 0.0
+
+      match_rate_hz: 2.0                 # 事前地図との定期照合レート [Hz] (RPi5 は 1.5〜2.5 Hz 推奨)
+      tf_publish_rate_hz: 20.0           # map -> odom TF 配信レート [Hz]
+
+      # 点群前処理
+      map_voxel_size: 0.25               # [m] 事前地図ダウンサンプリング解像度
+      scan_voxel_size: 0.25              # [m] ライブスキャンダウンサンプリング解像度
+      min_range: 0.5                     # [m]
+      max_range: 50.0                    # [m]
+      num_neighbors: 10
+      num_threads: 2                     # RPi5 (4コア) は 2 推奨
+
+      # small_gicp レジストレーション設定
+      registration_type: "VGICP"         # "VGICP"（高速）または "GICP"（高精度）
+      vgicp_voxel_resolution: 0.8        # [m]
+      max_correspondence_distance: 1.5   # [m]
+      max_iterations: 25
+
+      # 品質検証・退化対策・平滑更新
+      inlier_dist_thresh: 0.50           # [m] インライア判定距離
+      max_rmse: 0.40                     # [m] 許容 RMSE 上限
+      min_inlier_ratio: 0.35             # 許容インライア率下限
+      min_inlier_count: 30
+      enable_degeneracy_check: true
+      min_eigenvalue: 10.0               # 並進 Hessian 最小固有値閾値
+      correction_alpha: 0.35             # map -> odom 平滑補正係数 (0, 1]
+      max_correction_trans: 2.0          # [m] 異常ジャンプ棄却閾値
+      max_correction_rot: 0.55           # [rad]

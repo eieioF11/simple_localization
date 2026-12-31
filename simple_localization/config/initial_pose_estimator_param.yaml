@@ -1,0 +1,44 @@
+initial_pose_estimator:
+  ros__parameters:
+    initial_pose_estimator:
+      map_frame_id: "map"
+      base_frame_id: "base_link"
+      global_map_topic: "/map_builder/global_map"
+      scan_topic: "/scan_matcher/out_points"
+      initialpose_topic: "/initialpose"
+      aligned_pose_topic: "/simple_localization/aligned_pose"
+
+      method: "particle_filter"          # 推定手法 ("particle_filter" 等、拡張可能)
+      map_voxel_size: 0.25               # [m]
+      map_vgicp_resolution: 0.8          # [m]
+      auto_estimate_on_initialpose: false # false: 大体の位置指定後にボタン押下で実行
+
+      # ユーザー指定の大体位置を中心とした探索範囲
+      search_xy: 2.5                     # [m] XY 探索半径
+      search_z: 0.4                      # [m] Z 探索幅
+      search_yaw_deg: 45.0               # [deg] Yaw 探索幅 (全周探索したい場合は 180.0)
+
+      particle_filter:
+        num_particles: 300               # パーティクル数（RPi5 は 200〜400 推奨）
+        num_iterations: 3                # リサンプリング反復ステージ数
+        decay_factor: 0.55               # 各ステージの摂動減衰率
+        likelihood_sigma: 0.45           # [m] 尤度ガウス標準偏差
+        max_point_dist: 1.5              # [m] 外れ値打ち切り距離
+        temperature: 0.35                # 重み正規化温度
+        scan_voxel_size: 0.35            # [m]
+        min_range: 0.5                   # [m]
+        max_range: 45.0                  # [m]
+        eval_max_points: 300             # 各パーティクル評価時の最大点数
+        num_threads: 2                   # OpenMP スレッド数
+        snap_z_to_map: false             # true で各パーティクルの Z を近傍マップへスナップ
+        z_snap_radius: 1.5               # [m]
+        enable_gicp_refine: true         # 上位モードに対する small_gicp 最終精密化
+        refine_top_k: 3                  # 精密化する独立モード数
+        refine_max_corr_dist: 1.5        # [m]
+        refine_voxel_resolution: 0.8     # [m]
+        refine_max_iterations: 25
+        inlier_dist_thresh: 0.45         # [m]
+        min_inlier_ratio: 0.45           # 位置合わせ成功とみなす最小インライア率（下回ると警告）
+        max_rmse: 0.35                   # [m] 位置合わせ成功とみなす最大 RMSE（上回ると警告）
+        min_inlier_count: 25
+        random_seed: 42                  # 0 で毎回ランダム

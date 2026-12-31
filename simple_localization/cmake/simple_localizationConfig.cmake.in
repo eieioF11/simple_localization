@@ -1,0 +1,16 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Eigen3 NO_MODULE)
+find_dependency(small_gicp)
+
+if(@SIMPLE_LOC_USE_COMMON_UTILS_TARGET@)
+  find_dependency(common_utils)
+endif()
+
+if(@SIMPLE_LOC_USE_OPENMP@ AND @OpenMP_CXX_FOUND@)
+  find_dependency(OpenMP)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/simple_localizationCoreTargets.cmake")
+check_required_components(simple_localization)

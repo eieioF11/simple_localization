@@ -1,0 +1,26 @@
+/**:
+  ros__parameters:
+    web_viewer:
+      host: "0.0.0.0"
+      port: 8082                         # simple_slam=8080, mpc_navigation=8081, simple_localization=8082
+      web_root: ""                       # 空の場合は install/share/simple_localization/web を自動検出
+      launch_dir: ""                     # 空の場合は launch ディレクトリを自動検出
+      config_dir: ""                     # 空の場合は config ディレクトリを自動検出
+      default_map_dir: "~/map"           # simple_slam の保存先と共通
+      default_rosbag_dir: "~/rosbag"
+      shutdown_command: ""
+      diagnostics_stale_sec: 5.0
+
+      map_frame_id: "map"
+      odom_frame_id: "odom"
+      base_frame_id: "base_link"
+
+      topic_name:
+        global_map: "/map_builder/global_map"
+        scan: "/scan_matcher/out_points"
+        grid_map: "/map"
+
+      max_map_points: 150000
+      max_scan_points: 30000
+      pose_publish_rate: 15.0            # [Hz]
+      scan_rate: 5.0                     # [Hz]
