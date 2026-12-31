@@ -1,5 +1,7 @@
 # simple_localization
 
+[![Release .deb](https://github.com/eieioF11/simple_localization/actions/workflows/release.yml/badge.svg)](https://github.com/eieioF11/simple_localization/actions/workflows/release.yml)
+
 A modular 3D LiDAR **Localization & Initial Pose Estimation** stack for ROS 2 (Jazzy), built to reuse `simple_slam`'s odometry frontends (`lio_odometry` / `scan_matcher`) and integrate seamlessly with `mpc_navigation`.
 
 ---
