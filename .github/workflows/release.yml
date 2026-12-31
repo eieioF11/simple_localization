@@ -13,7 +13,7 @@ jobs:
           - name: jazzy
             ubuntu: ubuntu2404
             common_tools_ref: jazzy
-            simple_slam_ref: main
+            simple_slam_ref: devel
         target:
           - arch: amd64
             runner: ubuntu-latest
