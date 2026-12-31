@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#161b24" />
+  <title>simple_localization Web Viewer</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <button type="button" class="brand-switcher-btn" id="btn-viewer-switcher" aria-haspopup="menu" aria-expanded="false" title="Switch Web Viewer">
+          <span class="status-dot" id="conn-dot"></span>
+          <span class="brand-title">simple_localization</span>
+          <span class="brand-caret">&#x25BE;</span>
+        </button>
+        <span class="active-mode-badge idle" id="active-mode-badge" title="現在実行中の自己位置推定モード (SLAM / Localization)">
+          <span class="active-mode-dot"></span>
+          <span id="active-mode-label">待機中</span>
+        </span>
+        <span class="conn-label" id="conn-label">Connecting...</span>
+      </div>
+
+      <!-- View Switch Tabs -->
+      <nav class="tab-strip" id="view-tabs" aria-label="Views">
+        <button class="view-tab active" data-view="3d">3D View</button>
+        <button class="view-tab" data-view="2d">2D Map</button>
+        <button class="view-tab" data-view="manage">Manage</button>
+        <button class="view-tab" data-view="logs">Logs</button>
+      </nav>
+
+      <!-- Quick Actions -->
+      <div class="action-strip">
+        <div class="tab-group">
+          <button type="button" class="tab-action-btn" id="btn-set-pose-mode" title="Click & drag on map to place approximate pose (Shortcut: P)">
+            &#x2316; 初期位置指定
+          </button>
+          <button type="button" class="tab-action-btn primary" id="btn-align-pf-top" title="Run Particle Filter alignment around approximate pose">
+            &#x2699; PF 位置合わせ
+          </button>
+          <button type="button" class="tab-action-btn nav-return-btn" id="btn-return-nav-top" title="Switch to mpc_navigation Web Viewer">
+            &#x21A9; Navigation に戻る
+          </button>
+        </div>
+
+        <div class="tab-group">
+          <button class="tab-action-btn" id="btn-loc-panel" title="Launch / Stop Localization">
+            <span class="mini-dot" id="dot-loc"></span>
+            <span id="label-loc-btn">Loc Launch</span>
+          </button>
+          <button class="tab-action-btn" id="btn-rosbag-panel" title="Record Rosbag">
+            <span class="mini-dot" id="dot-rosbag"></span>
+            <span id="label-rosbag-btn">Rosbag</span>
+          </button>
+          <button class="tab-action-btn" id="btn-sysmon-panel" title="System Monitor">
+            <span class="mini-dot" id="dot-sysmon"></span>
+            <span id="label-sysmon-btn">CPU --%</span>
+          </button>
+        </div>
+
+        <div class="tab-group">
+          <button class="tab-action-btn" id="btn-clear-view" title="Clear display">Clear</button>
+          <button class="tab-action-btn danger" id="btn-shutdown-open" title="Shutdown host PC">Shutdown</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Viewer Switcher Dropdown (simple_slam <-> simple_localization <-> mpc_navigation) -->
+    <div class="top-popover viewer-switcher-popover hidden" id="popover-viewer-switcher" role="menu">
+      <div class="popover-header">
+        <span>Switch Viewer</span>
+        <button type="button" class="mini-btn" id="btn-viewer-refresh">&#x21bb;</button>
+      </div>
+      <div class="viewer-switcher-list" id="viewer-switcher-list"></div>
+    </div>
+
+    <!-- Popover: Localization Launcher -->
+    <div class="top-popover hidden" id="popover-loc" role="dialog">
+      <div class="popover-header">
+        <span>Localization Launch Control</span>
+        <button class="icon-btn" data-close-popover="popover-loc">&times;</button>
+      </div>
+      <div class="popover-body">
+        <div class="status-banner" id="loc-launch-banner">
+          <span class="mini-dot" id="dot-loc-banner"></span>
+          <span id="loc-launch-status-text">IDLE</span>
+        </div>
+        <div class="conflict-banner hidden" id="loc-conflict-banner">
+          <div class="conflict-banner-msg" id="loc-conflict-text">&#x26A0; simple_slam が起動中です（同時起動不可）</div>
+          <button class="mini-btn danger" id="btn-loc-stop-peer">SLAM を停止</button>
+        </div>
+        <div class="ctrl-group">
+          <label for="loc-launch-dir-input">Launch Directory (empty = auto)</label>
+          <div class="inline-row">
+            <input type="text" id="loc-launch-dir-input" placeholder="auto (simple_localization/launch)" />
+            <button class="mini-btn" id="btn-apply-launch-dir">Apply</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <label for="loc-launch-select">Launch File</label>
+          <div class="inline-row">
+            <select id="loc-launch-select"></select>
+            <button class="mini-btn" id="btn-refresh-launch">&#x21bb;</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="solid-btn primary" id="btn-loc-start">Start</button>
+          <button class="solid-btn danger" id="btn-loc-stop" disabled>Stop</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Popover: Rosbag Recorder -->
+    <div class="top-popover wide hidden" id="popover-rosbag" role="dialog">
+      <div class="popover-header">
+        <span>Rosbag Recorder</span>
+        <button class="icon-btn" data-close-popover="popover-rosbag">&times;</button>
+      </div>
+      <div class="popover-body">
+        <div class="status-banner" id="bag-status-banner">
+          <span class="mini-dot" id="dot-bag-banner"></span>
+          <span id="bag-status-text">IDLE</span>
+        </div>
+        <div class="ctrl-group">
+          <label for="bag-dir-input">Save Directory</label>
+          <input type="text" id="bag-dir-input" value="~/rosbag" />
+        </div>
+        <div class="ctrl-group">
+          <label for="bag-name-input">Bag Prefix</label>
+          <input type="text" id="bag-name-input" placeholder="rosbag" />
+        </div>
+        <div class="ctrl-group">
+          <div class="topic-header">
+            <label>Topics (<span id="bag-topic-count">0 / 0</span>)</label>
+            <div class="topic-presets">
+              <button class="mini-btn" id="btn-topics-all">All</button>
+              <button class="mini-btn" id="btn-topics-none">None</button>
+              <button class="mini-btn" id="btn-topics-refresh">&#x21bb;</button>
+            </div>
+          </div>
+          <input type="text" id="bag-topic-search" class="topic-search" placeholder="Filter topics..." />
+          <div class="topic-list" id="bag-topic-list"></div>
+        </div>
+        <div class="btn-row">
+          <button class="solid-btn primary" id="btn-bag-start">Start Recording</button>
+          <button class="solid-btn danger" id="btn-bag-stop" disabled>Stop Recording</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Popover: System Monitor -->
+    <div class="top-popover hidden" id="popover-sysmon" role="dialog">
+      <div class="popover-header">
+        <span>System Monitor</span>
+        <button class="icon-btn" data-close-popover="popover-sysmon">&times;</button>
+      </div>
+      <div class="popover-body">
+        <div class="sysmon-kv"><span>CPU</span><span id="sysmon-cpu-val">-- %</span></div>
+        <div class="sysmon-kv"><span>Memory</span><span id="sysmon-mem-val">-- / -- GB</span></div>
+        <div class="sysmon-kv"><span>Disk Free</span><span id="sysmon-disk-val">-- GB</span></div>
+        <div class="sysmon-kv"><span>Temp</span><span id="sysmon-temp-val">-- °C</span></div>
+        <div class="sysmon-kv"><span>Load (1/5/15m)</span><span id="sysmon-load-val">--</span></div>
+      </div>
+    </div>
+
+    <!-- Launch Conflict Warning Modal (Localization vs SLAM mutual exclusion) -->
+    <div class="modal-backdrop hidden" id="modal-launch-conflict" role="dialog" aria-modal="true">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <span>&#x26A0; 起動競合の警告</span>
+          <button class="icon-btn" id="btn-conflict-close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-warn" id="conflict-warn-text">simple_slam が起動中です。SLAM と Localization は同時に起動できません。</p>
+          <p class="modal-note" id="conflict-detail-text">先に simple_slam を停止してから Localization を起動してください。</p>
+        </div>
+        <div class="modal-footer">
+          <button class="solid-btn" id="btn-conflict-cancel">キャンセル</button>
+          <button class="solid-btn danger" id="btn-conflict-stop-only">SLAM を停止</button>
+          <button class="solid-btn primary" id="btn-conflict-stop-start">停止して Localization を起動</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shutdown Modal -->
+    <div class="modal-backdrop hidden" id="modal-shutdown" role="dialog" aria-modal="true">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <span>PC シャットダウンの確認</span>
+          <button class="icon-btn" id="btn-shutdown-close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-warn">ホスト PC をシャットダウン（電源OFF）します。よろしいですか？</p>
+          <p class="modal-note">稼働中の Localization / Rosbag プロセスは安全停止してからシャットダウンします。</p>
+        </div>
+        <div class="modal-footer">
+          <button class="solid-btn" id="btn-shutdown-cancel">キャンセル</button>
+          <button class="solid-btn danger" id="btn-shutdown-confirm">シャットダウン実行</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Mutual-Exclusion Full-Workspace Lock Overlay (shown when simple_slam is running) -->
+      <div class="peer-lock-overlay hidden" id="peer-lock-overlay" role="alertdialog" aria-modal="true" aria-labelledby="peer-lock-title">
+        <div class="peer-lock-card">
+          <div class="peer-lock-icon">&#x26A0;</div>
+          <div class="peer-lock-title" id="peer-lock-title">SLAM 実行中</div>
+          <div class="peer-lock-sub">現在 simple_slam が実行中のため、Localization 画面の操作はロックされています。</div>
+          <div class="peer-lock-detail" id="peer-lock-detail"></div>
+          <div class="peer-lock-actions">
+            <button type="button" class="solid-btn primary" id="btn-lock-goto-peer">SLAM 画面へ移動</button>
+            <button type="button" class="solid-btn danger" id="btn-lock-stop-peer">SLAM を停止して解除</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Setup Guide Overlay (shown on 3D/2D view when Localization is not started or Prior Map is not loaded) -->
+      <div class="loc-guide-overlay hidden" id="loc-guide-overlay" role="status">
+        <!-- State 1: Localization not running -->
+        <div class="loc-guide-card hidden" id="loc-guide-not-started">
+          <div class="loc-guide-icon">&#x25B6;</div>
+          <div class="loc-guide-title">Localization が起動していません</div>
+          <div class="loc-guide-sub">まず Localization を起動してください。起動後に事前地図を読み込んで初期位置合わせを行えます。</div>
+          <div class="loc-guide-form">
+            <select id="guide-launch-select"></select>
+            <button type="button" class="solid-btn primary" id="btn-guide-start-loc">Localization を起動</button>
+          </div>
+        </div>
+
+        <!-- State 2: Localization running, but Prior Map not loaded -->
+        <div class="loc-guide-card hidden" id="loc-guide-no-map">
+          <div class="loc-guide-icon">&#x1F5FA;</div>
+          <div class="loc-guide-title">地図がまだ読み込まれていません</div>
+          <div class="loc-guide-sub">事前地図（~/map）を選択して読み込んでください。地図を読み込むと初期位置合わせが可能になります。</div>
+          <div class="loc-guide-form">
+            <div class="inline-row" style="width:100%;">
+              <select id="guide-map-select"></select>
+              <button type="button" class="mini-btn" id="btn-guide-map-refresh" title="マップ一覧を更新">&#x21bb;</button>
+            </div>
+            <div class="peer-lock-actions" style="margin-top:8px;">
+              <button type="button" class="solid-btn primary" id="btn-guide-load-map">この地図を読み込む</button>
+              <button type="button" class="solid-btn" id="btn-guide-open-manage">保存済みマップ管理を開く</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3D View Pane -->
+      <section class="view-pane active" id="pane-3d">
+        <div class="canvas-wrap">
+          <canvas id="canvas-3d"></canvas>
+
+          <!-- Mode hint banner when placing approximate pose -->
+          <div class="mode-hint-banner hidden" id="pose-mode-hint">
+            地図上をクリック＆ドラッグして大体のロボット位置と向きを指定してください（Esc でキャンセル）
+          </div>
+
+          <!-- Alignment Warning Banner (shown when PF fails to converge) -->
+          <div class="align-banner warning hidden" id="align-warning-banner" role="alert">
+            <div class="align-banner-icon">&#x26A0;</div>
+            <div class="align-banner-body">
+              <div class="align-banner-title">初期位置合わせに失敗しました（一致度が不十分）</div>
+              <div class="align-banner-msg" id="align-warning-msg">--</div>
+            </div>
+            <button type="button" class="icon-btn" id="btn-close-warn-banner">&times;</button>
+          </div>
+
+          <!-- Alignment Success Banner (shown when PF converges -> Return to Navigation CTA) -->
+          <div class="align-banner success hidden" id="align-success-banner">
+            <div class="align-banner-icon">&#x2714;</div>
+            <div class="align-banner-body">
+              <div class="align-banner-title">初期位置合わせが完了しました</div>
+              <div class="align-banner-msg" id="align-success-msg">--</div>
+            </div>
+            <button type="button" class="solid-btn nav-cta-btn" id="btn-return-nav-banner">
+              &#x21A9; Navigation に戻る
+            </button>
+            <button type="button" class="icon-btn" id="btn-close-ok-banner">&times;</button>
+          </div>
+
+          <!-- Compact Sensor Diagnostics Pill (/diagnostics) -->
+          <button type="button" class="sensor-pill waiting" id="sensor-status-pill" title="Click to open sensor diagnostics details">
+            <span class="sensor-pill-dot" id="sensor-pill-dot"></span>
+            <span class="sensor-pill-text" id="sensor-pill-text">Sensors: --</span>
+          </button>
+
+          <!-- Compact HUD Bottom-Left -->
+          <div class="hud-chip" id="hud-stats">
+            Map: <span id="hud-map-pts">0</span> | Scan: <span id="hud-scan-pts">0</span> | Particles: <span id="hud-pf-pts">0</span> |
+            <span id="hud-loc-badge" class="badge-wait">UNINITIALIZED</span>
+          </div>
+
+          <!-- Collapsible Side Panel (Map Selection + Initial Pose Alignment + Debug) -->
+          <aside class="side-panel" id="side-panel">
+            <div class="side-panel-head">
+              <span>Localization Control</span>
+              <button type="button" class="mini-btn" id="btn-toggle-side" title="Collapse/Expand">&#x25C0;</button>
+            </div>
+            <div class="side-panel-body" id="side-panel-body">
+              <!-- Step 1: Map Select -->
+              <div class="panel-card">
+                <div class="card-title">1. マップ選択（~/map）</div>
+                <div class="inline-row">
+                  <select id="quick-map-select"></select>
+                  <button class="mini-btn" id="btn-quick-map-refresh" title="Refresh maps">&#x21bb;</button>
+                </div>
+                <div class="btn-row" style="margin-top:6px;">
+                  <button class="solid-btn primary" id="btn-quick-map-load">マップ読込</button>
+                </div>
+              </div>
+
+              <!-- Step 2: Approximate Pose & Alignment -->
+              <div class="panel-card">
+                <div class="card-title">2. 初期位置合わせ</div>
+                <div class="ctrl-group">
+                  <label for="est-method-select">推定手法（Method）</label>
+                  <select id="est-method-select">
+                    <option value="particle_filter" selected>Particle Filter (3D SIR + GICP)</option>
+                  </select>
+                </div>
+
+                <div class="pose-grid">
+                  <label>X [m]<input type="number" id="pose-x" value="0.0" step="0.1" /></label>
+                  <label>Y [m]<input type="number" id="pose-y" value="0.0" step="0.1" /></label>
+                  <label>Z [m]<input type="number" id="pose-z" value="0.0" step="0.1" /></label>
+                  <label>Yaw [deg]<input type="number" id="pose-yaw" value="0.0" step="5.0" /></label>
+                </div>
+
+                <div class="pose-grid" style="margin-top:6px;">
+                  <label>探索 XY [m]<input type="number" id="pf-search-xy" value="2.5" step="0.5" min="0.2" /></label>
+                  <label>探索 Z [m]<input type="number" id="pf-search-z" value="0.4" step="0.1" min="0.0" /></label>
+                  <label>探索 Yaw [°]<input type="number" id="pf-search-yaw" value="45" step="15" min="5" max="180" /></label>
+                  <label>パーティクル数<input type="number" id="pf-num-particles" value="300" step="50" min="30" max="3000" /></label>
+                </div>
+
+                <div class="btn-row" style="margin-top:8px;">
+                  <button class="solid-btn" id="btn-set-pose-side">&#x2316; 地図上で指定</button>
+                  <button class="solid-btn primary" id="btn-run-align">&#x2699; PF で位置合わせ</button>
+                </div>
+                <div class="btn-row" style="margin-top:6px;">
+                  <button class="solid-btn" id="btn-apply-direct" title="Apply exact pose directly without PF">直接適用</button>
+                  <button class="solid-btn danger" id="btn-reset-loc">リセット</button>
+                </div>
+              </div>
+
+              <!-- Step 3: Live Localization Quality & Debug Display -->
+              <div class="panel-card">
+                <div class="card-title">3. 推定状態・デバッグ表示</div>
+                <div class="kv-mini"><span>状態</span><span id="loc-stat-state">未初期化</span></div>
+                <div class="kv-mini"><span>Inlier 率</span><span id="loc-stat-inlier">-- %</span></div>
+                <div class="kv-mini"><span>RMSE</span><span id="loc-stat-rmse">-- m</span></div>
+                <div class="kv-mini"><span>計算時間</span><span id="loc-stat-ms">-- ms</span></div>
+                <div class="kv-mini"><span>推定位置</span><span id="loc-stat-pose">--</span></div>
+
+                <div class="divider"></div>
+                <label class="ctrl-check"><input type="checkbox" id="chk-show-map" checked /> 事前 3D マップ表示</label>
+                <label class="ctrl-check"><input type="checkbox" id="chk-show-scan" checked /> ライブ LiDAR スキャン表示</label>
+                <label class="ctrl-check"><input type="checkbox" id="chk-show-particles" checked /> パーティクル表示（デバッグ）</label>
+                <label class="ctrl-check"><input type="checkbox" id="chk-show-seed" checked /> 初期位置シード・探索範囲</label>
+                <div class="btn-row" style="margin-top:6px;">
+                  <button class="mini-btn" id="btn-cam-top">真上 (Top)</button>
+                  <button class="mini-btn" id="btn-cam-reset">視点リセット</button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 2D Grid Map Pane -->
+      <section class="view-pane" id="pane-2d">
+        <div class="canvas-wrap">
+          <canvas id="canvas-2d"></canvas>
+          <div class="hud-chip">2D Map View — Click & drag in「初期位置指定」モードで位置合わせ可能</div>
+        </div>
+      </section>
+
+      <!-- Management Pane (Maps / YAML Params / Sensor Diagnostics / Rosbags) -->
+      <section class="view-pane" id="pane-manage">
+        <div class="manage-shell">
+          <div class="manage-subtabs">
+            <button class="subtab active" data-subtab="maps">保存済みマップ</button>
+            <button class="subtab" data-subtab="params">パラメータ調整 (YAML)</button>
+            <button class="subtab" data-subtab="sensors">センサー状態 (/diagnostics)</button>
+            <button class="subtab" data-subtab="rosbags">Rosbag 管理</button>
+          </div>
+
+          <!-- Subtab: Saved Maps -->
+          <div class="subpane active" id="subpane-maps">
+            <div class="subpane-toolbar">
+              <input type="text" id="map-dir-input" value="~/map" placeholder="~/map" />
+              <button class="solid-btn" id="btn-map-list-refresh">一覧更新</button>
+            </div>
+            <div class="list-grid" id="saved-map-list"></div>
+          </div>
+
+          <!-- Subtab: YAML Parameters -->
+          <div class="subpane" id="subpane-params">
+            <div class="subpane-toolbar">
+              <select id="cfg-file-select"></select>
+              <button class="solid-btn" id="btn-cfg-refresh">再読込</button>
+              <label class="ctrl-check"><input type="checkbox" id="chk-cfg-raw" /> Raw YAML 編集</label>
+              <button class="solid-btn primary" id="btn-cfg-save">保存</button>
+            </div>
+            <div id="cfg-params-table" class="param-list"></div>
+            <textarea id="cfg-raw-editor" class="raw-yaml-editor hidden" spellcheck="false"></textarea>
+          </div>
+
+          <!-- Subtab: Sensor Diagnostics -->
+          <div class="subpane" id="subpane-sensors">
+            <div class="subpane-toolbar">
+              <div class="filter-chips" id="diag-level-filters">
+                <button class="filter-chip active" data-diag-level="ALL">ALL</button>
+                <button class="filter-chip" data-diag-level="ERROR">ERROR</button>
+                <button class="filter-chip" data-diag-level="WARN">WARN</button>
+                <button class="filter-chip" data-diag-level="OK">OK</button>
+                <button class="filter-chip" data-diag-level="STALE">STALE</button>
+              </div>
+              <input type="text" id="diag-search" placeholder="Search sensor / hardware..." />
+              <button class="solid-btn" id="btn-diag-clear">クリア</button>
+            </div>
+            <div class="diag-summary" id="diag-summary">Waiting for /diagnostics topic...</div>
+            <div class="diag-list" id="diag-list"></div>
+          </div>
+
+          <!-- Subtab: Rosbags -->
+          <div class="subpane" id="subpane-rosbags">
+            <div class="subpane-toolbar">
+              <input type="text" id="bag-mgr-dir-input" value="~/rosbag" />
+              <button class="solid-btn" id="btn-bag-list-refresh">一覧更新</button>
+              <button class="solid-btn danger" id="btn-bag-delete-sel">選択削除</button>
+            </div>
+            <div class="list-grid" id="rosbag-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Logs Pane -->
+      <section class="view-pane" id="pane-logs">
+        <div class="logs-shell">
+          <div class="subpane-toolbar">
+            <input type="text" id="log-filter" placeholder="Filter logs..." />
+            <button class="solid-btn" id="btn-log-clear">Clear Logs</button>
+          </div>
+          <div class="log-box" id="log-box"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div class="toast-container" id="toast-container"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
